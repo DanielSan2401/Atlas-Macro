@@ -1,0 +1,36 @@
+name: ATLAS Pages initial and manual deployment
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: atlas-publish
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare static site
+        run: |
+          mkdir -p site/data
+          cp index.html app.js style.css site/
+          cp data/embedded.js site/data/
+          for f in data/history.json data/status.json data/alerts.json; do
+            if [ -f "$f" ]; then cp "$f" site/data/; fi
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish dashboard
+        id: deploy
+        uses: actions/deploy-pages@v4

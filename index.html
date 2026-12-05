@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#09101e" />
+<title>ATLAS · Macro Intelligence Terminal</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="brand-mark"><span>✳</span></div><div><div class="brand-name">ATLAS<span class="brand-dot">.</span></div><div class="brand-caption">MACRO INTELLIGENCE</div></div></div>
+    <div class="workspace-label">WORKSPACE <span class="mini-indicator"></span></div>
+    <nav id="nav"></nav>
+    <div class="sidebar-footer"><div class="source-circle">◎</div><div><b>Public-data engine</b><small>Federal sources · CFTC · RSS</small></div></div>
+  </aside>
+  <div class="scrim" id="sidebarScrim"></div>
+  <div class="workarea">
+    <header class="topbar">
+      <button class="icon-button mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
+      <div class="breadcrumbs">ATLAS <span>/</span> <strong id="breadcrumb">Overview</strong></div>
+      <div class="top-actions">
+        <label class="search"><span>⌕</span><input id="globalSearch" placeholder="Search indicators..." autocomplete="off" /><kbd>/</kbd></label>
+        <button id="syncBtn" class="icon-button" title="Check for newly published data">↻</button>
+        <button id="exportBtn" class="icon-button" title="Export current histories to CSV">↧</button>
+        <div class="status-block"><span class="status-dot" id="statusDot"></span><div><b id="statusText">DATA STATUS</b><small id="updatedAt">—</small></div></div>
+      </div>
+    </header>
+    <main class="main">
+      <div id="demoBanner" class="demo-banner" hidden><span>⚠</span><div><b>ILLUSTRATIVE PREVIEW — NOT REAL MARKET DATA.</b> The figures and charts are synthetic UI examples. Run the included public-data refresh to populate genuine observations and official headlines.</div><button id="demoHide" aria-label="Dismiss preview note">×</button></div>
+      <div class="page-heading"><div><div class="eyebrow" id="eyebrow">GLOBAL MACRO / COMMAND CENTRE</div><h1 id="pageTitle">Market overview<span class="title-period">.</span></h1><p id="pageSubtitle">What moved, what matters and where to look next.</p></div><div class="clock"><span class="clock-top">UTC / AS OF</span><strong id="clockTime">--:--:--</strong><small id="clockDate">—</small></div></div>
+      <div id="ticker" class="ticker"></div>
+      <div id="content"></div>
+      <footer class="footer"><span>ATLAS / PERSONAL MACRO WORKSPACE</span><span>Public releases are delayed and revised. ETF/index proxies are not executable futures quotes. Impact notes are conditional scenarios, not forecasts or trade instructions.</span></footer>
+    </main>
+  </div>
+</div>
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="detailDrawer" aria-label="Indicator details" aria-hidden="true">
+  <div id="drawerContent"></div>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+<script src="data/embedded.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

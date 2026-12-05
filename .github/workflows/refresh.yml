@@ -1,0 +1,60 @@
+name: ATLAS macro data refresh
+on:
+  schedule:
+    # 06:17, 13:17 and 20:17 UTC. GitHub scheduled runs may be delayed.
+    - cron: '17 6,13,20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: atlas-publish
+  cancel-in-progress: false
+jobs:
+  update-and-publish:
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install data collector
+        run: pip install -r requirements.txt
+      - name: Pull latest public data and archive observations
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python refresh.py
+      - name: Commit source histories and vintage snapshots
+        run: |
+          git config user.name "atlas-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh macro data $(date -u +%F-%H%M)"
+            git push
+          fi
+      - name: Prepare static site
+        run: |
+          mkdir -p site/data
+          cp index.html app.js style.css site/
+          cp data/embedded.js site/data/
+          for f in data/history.json data/status.json data/alerts.json; do
+            if [ -f "$f" ]; then cp "$f" site/data/; fi
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish dashboard to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
