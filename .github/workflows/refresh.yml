@@ -26,7 +26,7 @@ jobs:
   update-and-publish:
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -44,6 +44,7 @@ jobs:
           python -m unittest discover -s tests -v
           node --check app.js
       - name: Pull latest public data and archive observations
+        id: collect
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -63,10 +64,19 @@ jobs:
           path: site
       - name: Publish dashboard to GitHub Pages
         id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Allow a transient GitHub Pages outage to clear
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 12
+      - name: Retry Pages deployment once
+        id: deploy_retry
+        if: ${{ steps.deploy.outcome == 'failure' }}
         uses: actions/deploy-pages@v4
       # Publish the exact data downloaded in this run BEFORE creating a new
       # bot commit, so GitHub Pages deploys the current triggering revision.
       - name: Commit source histories and vintage snapshots
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
         run: |
           git config user.name "atlas-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
