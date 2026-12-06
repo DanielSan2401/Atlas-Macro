@@ -20,6 +20,7 @@ from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 import requests
 from fed_speak import update_fed
+from data_quality import validate, verify_payroll_bls
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -130,11 +131,11 @@ def update_series(meta, existing):
         transformed = transform_points(points, meta['transform'], meta.get('scale', 1))
         if not transformed: raise ValueError('No valid transformed observations')
         # Save the latest response, which may include revisions; point-in-time snapshots are separate.
-        return transformed, None
+        return transformed, None, points
     except Exception as e:
         msg = f'{key}: {type(e).__name__}: {str(e)[:140]}'
         log.warning(msg)
-        return existing, msg
+        return existing, msg, None
 
 
 def classify_news(title):
@@ -258,9 +259,10 @@ def max_age_days(frequency):
     return {'Daily':7, 'Weekly':20,'Monthly':75,'Quarterly':155}.get(frequency,30)
 
 
-def alerts_for(series):
+def alerts_for(series, quality=None):
     result=[]
     for m in CONF['series']:
+        if quality is not None and quality.get(m['id'],{}).get('state')!='ok': continue
         ps=series.get(m['id'], [])
         if len(ps)<2: continue
         try:
@@ -308,27 +310,44 @@ def main():
     OUT.mkdir(exist_ok=True)
     previous=safe_read(OUT/'history.json', {'series':{},'news':[],'cot':{},'snapshots':[],'fed_speak':{}})
     existing=previous.get('series',{})
-    series={};warnings=[];success=0
+    series={};quality={};warnings=[];success=0
     for i,m in enumerate(CONF['series'],1):
-        result,error=update_series(m,existing.get(m['id'],[]))
-        series[m['id']]=result
+        result,error,raw=update_series(m,existing.get(m['id'],[]))
+        q=validate(m,result,source_error=error,raw=raw,today=TODAY)
+        if m['id']=='PAYEMS' and not error and q['state']!='invalid' and raw:
+            check,note=verify_payroll_bls(fetch,raw)
+            q['cross_check']=check
+            q['cross_check_note']=note
+            if check=='mismatch':
+                q['state']='invalid'
+                q['note']='Quarantined: '+note
+        quality[m['id']]=q
         if error: warnings.append(error)
-        else:success+=1
-        log.info('%02d/%02d %s %s',i,len(CONF['series']),m['id'],f'{len(result)} observations' if not error else 'kept previous')
+        if q['state'] in ('invalid','stale','derived_gap'):
+            warnings.append(f"{m['id']} QA {q['state']}: {q['note']}")
+        # Never show a value that failed identity, unit, arithmetic or primary-source
+        # cross-check. Previously collected source-error values remain in history,
+        # clearly labelled unavailable/last-known until successfully refreshed.
+        series[m['id']]=[] if q['state']=='invalid' else result
+        if not error and q['state']!='invalid':success+=1
+        log.info('%02d/%02d %s %s',i,len(CONF['series']),m['id'],
+                 f"{len(series[m['id']])} observations | QA {q['state']} | {q['cross_check']}")
+
     news,news_warn,news_count=update_news(previous.get('news',[]));warnings.extend(news_warn)
     cot,cot_error=update_cot(previous.get('cot',{}))
     fed_speak,fed_warnings=update_fed(fetch,previous.get('fed_speak',{}),ROOT,TODAY)
     warnings.extend(fed_warnings)
     if cot_error:warnings.append(cot_error)
     snapshots=create_snapshots(series,previous.get('snapshots',[]))
-    alerts=alerts_for(series)
+    alerts=alerts_for(series,quality)
     if not any(series.values()) and not news and not cot:
         raise SystemExit('No data was available. Existing files unchanged; check source connectivity.')
     state={'generated_at':datetime.now(timezone.utc).isoformat(timespec='seconds'),
-           'status':'live' if success or news_count or not cot_error else 'stale',
-           'data':{'series':series,'news':news,'cot':cot,'snapshots':snapshots,'fed_speak':fed_speak},
+           'status':'live' if success==len(CONF['series']) and not warnings else 'partial' if success else 'stale',
+           'data':{'series':series,'news':news,'cot':cot,'snapshots':snapshots,'fed_speak':fed_speak,'quality':quality},
            'diagnostics':{'series_success':success,'series_total':len(CONF['series']),'news_feeds_success':news_count,
-                          'news_feeds_total':len(CONF['feeds']),'fed_speeches':len(fed_speak['speeches']),'warnings':warnings}}
+                          'news_feeds_total':len(CONF['feeds']),'fed_speeches':len(fed_speak['speeches']),
+                          'quality_counts':{k:sum(q['state']==k for q in quality.values()) for k in ('ok','stale','derived_gap','source_error','invalid')},'warnings':warnings}}
     save_json(OUT/'history.json',state['data'])
     save_json(OUT/'status.json',{'generated_at':state['generated_at'],'status':state['status'],'diagnostics':state['diagnostics']})
     save_json(OUT/'alerts.json',alerts)
