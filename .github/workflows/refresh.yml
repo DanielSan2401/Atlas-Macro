@@ -5,6 +5,10 @@ on:
     paths:
       - 'style.css'
       - 'app.js'
+      - 'refresh.py'
+      - 'data_quality.py'
+      - 'config.json'
+      - 'tests/**'
       - 'index.html'
       - '.github/workflows/refresh.yml'
   schedule:
@@ -35,6 +39,10 @@ jobs:
           cache: pip
       - name: Install data collector
         run: pip install -r requirements.txt
+      - name: Validate all series definitions, arithmetic and browser JavaScript
+        run: |
+          python -m unittest discover -s tests -v
+          node --check app.js
       - name: Pull latest public data and archive observations
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
