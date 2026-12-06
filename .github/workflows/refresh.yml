@@ -49,19 +49,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python refresh.py
-      - name: Commit source histories and vintage snapshots
-        run: |
-          git config user.name "atlas-data-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh macro data $(date -u +%F-%H%M)"
-            # UI/docs may be updated while a fetch is running. Rebase onto the
-            # current main branch rather than rejecting a legitimate refresh.
-            git fetch origin main
-            git rebase origin/main
-            git push origin HEAD:main
-          fi
       - name: Prepare static site
         run: |
           mkdir -p site/data
@@ -77,3 +64,18 @@ jobs:
       - name: Publish dashboard to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
+      # Publish the exact data downloaded in this run BEFORE creating a new
+      # bot commit, so GitHub Pages deploys the current triggering revision.
+      - name: Commit source histories and vintage snapshots
+        run: |
+          git config user.name "atlas-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh macro data $(date -u +%F-%H%M)"
+            # UI/docs may be updated while a fetch is running. Rebase onto the
+            # current main branch rather than rejecting a legitimate refresh.
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
