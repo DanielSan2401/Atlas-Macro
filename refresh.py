@@ -20,6 +20,7 @@ from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 import requests
 from fed_speak import update_fed
+from macro_events import detect_events, merge_events, telegram_lines
 from data_quality import validate, verify_payroll_bls
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -289,22 +290,44 @@ def create_snapshots(series, old):
     return (old+[snapshot])[-4500:]
 
 
-def telegram_notify(alerts):
+def telegram_notify(alerts, events):
+    """Optional event-triggered Telegram notifications. No bot setup = no send.
+
+    Sent IDs stored in the repository data archive to prevent repeated messages.
+    Never claim a surprise relative to consensus (we do not license consensus).
+    """
     token=os.environ.get('TELEGRAM_BOT_TOKEN','').strip()
     chat=os.environ.get('TELEGRAM_CHAT_ID','').strip()
     if not (token and chat):return
     prior=set(safe_read(OUT/'sent_notifications.json',[]))
-    fresh=[a for a in alerts if a['level']=='HIGH' and (a['id']+'_'+a['level']) not in prior]
-    if not fresh:return
-    lines=['ATLAS · Significant macro moves (NOT trade signals)']
-    for a in fresh[:8]:lines.append(f"• {a['name']}: {'+' if a['delta']>=0 else ''}{a['delta']:.2f} {a['unit']} vs previous observation ({a['date']})")
-    lines.append('Interpret in context, including expectations and revisions. Open your ATLAS dashboard.')
+    recent=[]
+    for event in events:
+        event_id='macro:'+event['id']
+        if event_id in prior:continue
+        try:
+            hours=(datetime.now(timezone.utc)-datetime.fromisoformat(event['detected_at'])).total_seconds()/3600
+        except (ValueError,TypeError,KeyError):continue
+        if 0<=hours<=36:recent.append(event)
+    new_alerts=[a for a in alerts if a['level']=='HIGH' and
+                a['id']+'_'+a['level'] not in prior]
+    if not (recent or new_alerts):return
+    lines=['ATLAS · New macro updates / research signals','New periods are NOT consensus surprises.']
+    lines.extend(telegram_lines(recent[:6]))
+    for a in new_alerts[:3]:
+        lines.append(f"• Significant move: {a['name']}: {a['delta']:+.2f} {a['unit']} vs prior ({a['date']})")
+    if len(recent)>6 or len(new_alerts)>3:
+        lines.append('Other updates available in the ATLAS Macro Desk.')
+    lines.append('https://danielsan2401.github.io/Atlas-Macro/')
     try:
-        r=SESSION.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'\n'.join(lines)},timeout=12)
+        body='\n'.join(lines)
+        r=SESSION.post(f'https://api.telegram.org/bot{token}/sendMessage',
+                       json={'chat_id':chat,'text':body[:3950]},timeout=12)
         r.raise_for_status()
-        save_json(OUT/'sent_notifications.json', sorted((prior|{a['id']+'_'+a['level'] for a in fresh}))[-1500:])
-    except Exception as e:log.warning('Telegram send failed: %s', str(e)[:140])
-
+        ids={'macro:'+e['id'] for e in recent[:6]}
+        ids|={a['id']+'_'+a['level'] for a in new_alerts[:3]}
+        save_json(OUT/'sent_notifications.json',sorted(prior|ids)[-3000:])
+    except Exception as e:
+        log.warning('Telegram send failed: %s',str(e)[:140])
 
 def main():
     OUT.mkdir(exist_ok=True)
@@ -340,11 +363,13 @@ def main():
     if cot_error:warnings.append(cot_error)
     snapshots=create_snapshots(series,previous.get('snapshots',[]))
     alerts=alerts_for(series,quality)
+    new_events=detect_events(CONF['series'],previous,series,quality,fed_speak)
+    events=merge_events(previous.get('events',[]),new_events)
     if not any(series.values()) and not news and not cot:
         raise SystemExit('No data was available. Existing files unchanged; check source connectivity.')
     state={'generated_at':datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'status':'live' if success==len(CONF['series']) and not warnings else 'partial' if success else 'stale',
-           'data':{'series':series,'news':news,'cot':cot,'snapshots':snapshots,'fed_speak':fed_speak,'quality':quality},
+           'data':{'series':series,'news':news,'cot':cot,'snapshots':snapshots,'fed_speak':fed_speak,'quality':quality,'events':events},
            'diagnostics':{'series_success':success,'series_total':len(CONF['series']),'news_feeds_success':news_count,
                           'news_feeds_total':len(CONF['feeds']),'fed_speeches':len(fed_speak['speeches']),
                           'quality_counts':{k:sum(q['state']==k for q in quality.values()) for k in ('ok','stale','derived_gap','source_error','invalid')},'warnings':warnings}}
@@ -355,8 +380,8 @@ def main():
     payload={'generated_at':state['generated_at'],'status':state['status'],'config':CONF,
              **state['data'],'alerts':alerts,'diagnostics':state['diagnostics']}
     (OUT/'embedded.js').write_text('window.ATLAS_DATA = '+json.dumps(payload,ensure_ascii=False,separators=(',',':'))+';\n',encoding='utf-8')
-    telegram_notify(alerts)
-    log.info('Complete. %d/%d series, %d feeds, %d alerts, %d COT assets',success,len(CONF['series']),news_count,len(alerts),len(cot))
+    telegram_notify(alerts,events)
+    log.info('Complete. %d/%d series, %d feeds, %d alerts, %d new macro events, %d COT assets',success,len(CONF['series']),news_count,len(alerts),len(new_events),len(cot))
     # Exit successfully if at least one fresh data provider succeeded; missing individual sources are marked.
     if not success and not news_count and cot_error:
         raise SystemExit('All providers failed; retained last-good results')
