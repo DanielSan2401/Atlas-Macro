@@ -1,8 +1,6 @@
 name: ATLAS Pages initial and manual deployment
+# Kept only as a manual fallback. Automatic publication happens in refresh.yml.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 permissions:
   contents: read
