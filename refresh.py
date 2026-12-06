@@ -372,6 +372,8 @@ def main():
            'data':{'series':series,'news':news,'cot':cot,'snapshots':snapshots,'fed_speak':fed_speak,'quality':quality,'events':events},
            'diagnostics':{'series_success':success,'series_total':len(CONF['series']),'news_feeds_success':news_count,
                           'news_feeds_total':len(CONF['feeds']),'fed_speeches':len(fed_speak['speeches']),
+                          'telegram_ready':bool(os.environ.get('TELEGRAM_BOT_TOKEN','').strip() and os.environ.get('TELEGRAM_CHAT_ID','').strip()),
+                          'stored_macro_events':len(events),
                           'quality_counts':{k:sum(q['state']==k for q in quality.values()) for k in ('ok','stale','derived_gap','source_error','invalid')},'warnings':warnings}}
     save_json(OUT/'history.json',state['data'])
     save_json(OUT/'status.json',{'generated_at':state['generated_at'],'status':state['status'],'diagnostics':state['diagnostics']})
