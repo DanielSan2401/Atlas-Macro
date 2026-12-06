@@ -2,6 +2,30 @@
 
 An interactive, Bloomberg-*style* **research** dashboard built to run on **GitHub Pages**, with public-data collection on **GitHub Actions**. It does not access Bloomberg data or provide live exchange futures quotations.
 
+## Macro Desk — companion workflow for TradingView
+
+Keep **TradingView** open for futures quotes, charts and execution. Use **ATLAS → Macro Desk** as a source-linked macro research and notification companion, not as a duplicate price terminal.
+
+- **Before trading:** open Macro Desk; check newly detected economic periods, 12-month trend changes, latest source-linked Fed policy remarks, and data-health flags. Move to **Releases** for all monthly/weekly/quarterly history and **Fed Speak** for original remarks.
+- **During the US session:** the scheduled collector checks public data at ~06:17, 13:47, 16:17 and 20:17 UTC. These are **scheduled checks, not realtime release alerts**; GitHub Actions may run late and official FRED publication may lag the release. TradingView remains your primary real-time market screen.
+- **After the session:** open **Archive** to review captured vintages and **Macro Desk** to review source-linked events retained from the moment this feature was activated.
+- **Truth-in-data:** new events record an observation period (not necessarily its publication time), actual value and its change relative to the previous period, **not** an economic surprise vs consensus. Fed stance classifications are provisional unless explicitly source-supported; coverage currently excludes most regional Reserve Banks.
+- **History:** series histories come from their providers; the new event archive is **incremental from activation**, not an invented retroactive chronology.
+
+### Optional phone notifications — Telegram
+
+ATLAS can automatically notify you about (a) a newly received economic observation period, (b) newly indexed Fed speeches, and (c) significant numerical moves. It batches up to a few events per scheduled check and remembers sent IDs to avoid duplicating notifications.
+
+**No bot credentials are configured automatically.** Without both credentials, the Macro Desk correctly shows `NOT CONFIGURED` and you will **not** get push alerts. To enable:
+
+1. In Telegram, open the verified **@BotFather** bot and use `/newbot` to create an ATLAS bot. Keep the generated bot token private.
+2. Open your new bot in Telegram and press **Start** or send a message.
+3. Obtain your Telegram **chat ID** from Telegram's official Bot API `getUpdates` method after starting the bot. Do not paste your bot token into ATLAS, chat messages, public code or screenshots.
+4. In your GitHub repository open **Settings → Secrets and variables → Actions → New repository secret**. Create `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, each with its own private value.
+5. Run **Actions → ATLAS macro data refresh → Run workflow**. Open Macro Desk and confirm that alerts show `CONFIGURED` in the latest published snapshot. New events after activation can trigger a message; if no release or speech is new, a test message is not automatically sent.
+
+Settings and limitations: The dashboard is public, while Telegram bot credentials remain GitHub Actions secrets. The repository stores sent-event **IDs**, never tokens. Public published snapshots do not contain private chat identifiers. Telegram alerts reflect the **last successful scheduled check**, not breaking realtime market prices. You can revoke a bot token with @BotFather or delete the GitHub secrets to stop alerts.
+
 ## Data accuracy and automatic quality checks (December 2026)
 
 Every scheduled refresh now runs a test suite before collection and applies a quality gate to **each of the 52 configured series**:
@@ -39,7 +63,7 @@ The dashboard's **Live Wire** tab renders FinancialJuice's publicly available `@
 - **Official CFTC weekly futures positioning**, measured as non-commercial net contracts as a percentage of open interest where a matching legacy contract is found.
 - **RSS news archive** from the Fed, BLS, ECB, Bank of England and Eurostat, plus Bloomberg Economics headlines. Headlines only; some feeds may be intermittent.
 - **History preservation**: FRED/Stooq source histories + an append-only set of snapshots showing what the dashboard displayed at each scheduled collection, to retain vintages from activation onward.
-- **Auto-refresh macro datasets 3 times a day** via GitHub Actions at `06:17`, `13:17`, and `20:17` **UTC** (times can be delayed by GitHub and don't adjust for BST). Official underlying data only refresh when their publishers release it.
+- **Auto-refresh macro datasets 4 times a day** via GitHub Actions at `06:17`, `13:47`, `16:17`, and `20:17` **UTC** (times can be delayed by GitHub and don't adjust for BST). Official underlying data only refresh when their publishers release it.
 - **Optional Telegram alerts** on newly detected HIGH-magnitude macro moves.
 
 ## Important distinction: preview vs live
