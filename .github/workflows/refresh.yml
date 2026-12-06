@@ -1,5 +1,12 @@
 name: ATLAS macro data refresh
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'style.css'
+      - 'app.js'
+      - 'index.html'
+      - '.github/workflows/refresh.yml'
   schedule:
     # 06:17, 13:17 and 20:17 UTC. GitHub scheduled runs may be delayed.
     - cron: '17 6,13,20 * * *'
