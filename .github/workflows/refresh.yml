@@ -56,7 +56,11 @@ jobs:
           git add data/
           if ! git diff --cached --quiet; then
             git commit -m "Refresh macro data $(date -u +%F-%H%M)"
-            git push
+            # UI/docs may be updated while a fetch is running. Rebase onto the
+            # current main branch rather than rejecting a legitimate refresh.
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
       - name: Prepare static site
         run: |
