@@ -46,6 +46,8 @@ jobs:
           python -m unittest discover -s tests -v
           node --check app.js
       - name: Pull latest public data and archive observations
+        # On code pushes, deploy existing validated snapshots without starting a competing collector.
+        if: ${{ github.event_name != 'push' }}
         id: collect
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
@@ -78,7 +80,7 @@ jobs:
       # Publish the exact data downloaded in this run BEFORE creating a new
       # bot commit, so GitHub Pages deploys the current triggering revision.
       - name: Commit source histories and vintage snapshots
-        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'push' && steps.collect.outcome == 'success' }}
         run: |
           git config user.name "atlas-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -88,6 +90,13 @@ jobs:
             # UI/docs may be updated while a fetch is running. Rebase onto the
             # current main branch rather than rejecting a legitimate refresh.
             git fetch origin main
-            git rebase origin/main
-            git push origin HEAD:main
+            if ! git rebase origin/main; then
+              # The archive path can conflict if someone changes repository
+              # files while collection is running. Keep deployment successful;
+              # the next scheduled collector will reconcile with latest data.
+              git rebase --abort
+              echo "::warning::Concurrent data update; archive commit deferred to next scheduled refresh."
+            elif ! git push origin HEAD:main; then
+              echo "::warning::Concurrent push; macro site deployed but archive push deferred."
+            fi
           fi
