@@ -47,5 +47,5 @@ class MacroEventTests(unittest.TestCase):
   ev=detect_events(META,OLD,CURRENT,Q,{"speeches":[]},NOW)
   text=" ".join(telegram_lines(ev))
   self.assertIn("-6",text)
-  self.assertIn("prior",text)
+  self.assertIn("previous period",text)
 if __name__=="__main__":unittest.main()
