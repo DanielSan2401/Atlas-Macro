@@ -2,7 +2,9 @@
 from datetime import date
 import math
 
-FRESH_LIMITS = {"Daily": 5, "Weekly": 16, "Monthly": 65, "Quarterly": 130}
+# Observation dates normally mark the START of a reference period. Publication can lag it substantially.
+# These are conservative calendar-day age flags, not release-calendar guarantees.
+FRESH_LIMITS = {"Daily": 7, "Weekly": 25, "Monthly": 95, "Quarterly": 200}
 UNIT_SPECS = {
     "ICSA": (0.001, "k claims", "raw"),
     "PAYEMS": (1, "k jobs", "diff"),
