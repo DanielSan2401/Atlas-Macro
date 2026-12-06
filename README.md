@@ -2,6 +2,23 @@
 
 An interactive, Bloomberg-*style* **research** dashboard built to run on **GitHub Pages**, with public-data collection on **GitHub Actions**. It does not access Bloomberg data or provide live exchange futures quotations.
 
+## Data accuracy and automatic quality checks (December 2026)
+
+Every scheduled refresh now runs a test suite before collection and applies a quality gate to **each of the 52 configured series**:
+
+- Pin the exact provider and series ID; reject a mismatch or unsupported transform.
+- Check numeric values, strict observation chronology, future dates, display units and broad plausibility bounds.
+- Independently recalculate the most recent raw / month-on-month / year-on-year / annualised reading from its original data.
+- Attempt independent confirmation of **PAYEMS** payroll levels and the derived monthly change against the **BLS CES0000000001 API**. If the two disagree, the affected reading is quarantined. If the BLS API is down, the value is explicitly labelled **single source / unverified**, not independently confirmed.
+- Distinguish current, stale, missing derived-period, invalid and failed source states. Quarantined readings cannot appear as a valid value or generate market alerts.
+- Record a per-indicator audit trail in `data/history.json` and diagnostics in `data/status.json`. The Sources screen lists every source, its observation date and audit status.
+
+**Known availability gaps:** Eight Stooq ETF daily historical-price endpoints currently fail to return valid CSV; these values are unavailable, not silently replaced. The BLS news RSS feed currently returns 403, though the independent payroll BLS API has worked. CPI October 2026 YoY cannot be constructed from these data where October 2025 comparison levels were not published; ATLAS explicitly flags the derived gap instead of relabelling September as October.
+
+**Market distinction:** `SP500` is the delayed **S&P 500 cash index**, not the live CME **ES** contract; `NASDAQCOM` is Nasdaq Composite, not **NQ**. They can differ by both instrument and observation time. No current ES futures price is claimed. To compare contract-specific futures prices reliably, use a licensed CME market-data source or broker feed with the symbol, front-month/continuous-roll convention, quote timestamp and delay displayed.
+
+**Limits:** Automated checks cannot guarantee perfect accuracy: most series are validated against one authoritative distributor (FRED), and revisions, source outages and delayed publications can occur. "Source checked" never means "independently verified" unless an independent match is explicitly recorded. GitHub Actions cannot deliver tick-by-tick market prices from a three-times-daily schedule.
+
 ## FinancialJuice / X live news: important differences
 
 The dashboard's **Live Wire** tab renders FinancialJuice's publicly available `@financialjuice` X timeline through the **official X widget**. **You do not need an X API key** just to embed the public account timeline. ATLAS requests a provider-widget reload every five minutes while the Live Wire page is open. Its posts may update while the page remains open, but latency and accessibility are controlled by X, and browser privacy settings or sign-in walls may hide the embed. Use **Reload X feed** or open the source directly if blocked. This is an *external live-style timeline*, not a verified low-latency trading newswire; ATLAS does not scrape or archive X messages, nor does it generate trade alerts from them.
