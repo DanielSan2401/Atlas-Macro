@@ -6,14 +6,16 @@ on:
       - 'style.css'
       - 'app.js'
       - 'refresh.py'
+      - 'macro_events.py'
       - 'data_quality.py'
       - 'config.json'
       - 'tests/**'
       - 'index.html'
       - '.github/workflows/refresh.yml'
   schedule:
-    # 06:17, 13:17 and 20:17 UTC. GitHub scheduled runs may be delayed.
-    - cron: '17 6,13,20 * * *'
+    # Four source checks, timed to include the main US 08:30 ET release window. UTC fixed; GitHub cron may be delayed.
+    - cron: '17 6,16,20 * * *'
+    - cron: '47 13 * * *'
   workflow_dispatch:
 permissions:
   contents: write
