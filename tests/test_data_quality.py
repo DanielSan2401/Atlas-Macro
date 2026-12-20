@@ -15,7 +15,7 @@ class FeedValidationTests(unittest.TestCase):
 
     def test_all_configured_sources_have_unique_consistent_ids(self):
         meta=refresh.CONF["series"]
-        self.assertEqual(len(meta),52)
+        self.assertEqual(len(meta),44)
         self.assertEqual(len({m["id"] for m in meta}),len(meta))
         for m in meta:
             with self.subTest(m=m["id"]):check_config(m)

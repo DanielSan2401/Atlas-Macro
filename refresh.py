@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ATLAS public-data collector. Runs locally or from GitHub Actions. No API keys required.
+"""ATLAS public-data collector. Runs locally or in GitHub Actions.
+FRED official API requires a FREE user-owned key; BLS provides keyless fallback.
 Never substitutes invented values for an unavailable source.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ import requests
 from fed_speak import update_fed
 from macro_events import detect_events, merge_events, telegram_lines
 from data_quality import validate, verify_payroll_bls
+from free_sources import BLS_SERIES, BLS_URL, FRED_URL, fetch_bls_batch, parse_fred_api
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -106,38 +108,52 @@ def transform_points(raw, transform='raw', scale=1.0):
     return out[-3000:]
 
 
-def update_series(meta, existing):
-    source = meta['source']; key = meta['id']
+def update_series(meta, existing, bls=None):
+    """Only official, attributable economic sources are ingested.
+
+    Returns transformed data, error, raw readings, actual distributor. A
+    fallback BLS record is NOT represented as a second verified FRED source.
+    """
+    source=meta['source'];key=meta['id']
+    bls=bls or {}
+    provider='FRED'
     try:
         if source.startswith('FRED:'):
-            # The public CSV works without credentials. Optional official FRED API fallback
-            # is useful when automated graph downloads are rate-limited by the publisher.
-            try:
-                response = fetch('https://fred.stlouisfed.org/graph/fredgraph.csv', {'id': key, 'cosd': '2011-01-01'})
-                points = parse_fred_csv(response.text, key)
-            except (requests.RequestException, ValueError):
-                api_key=os.environ.get('FRED_API_KEY','').strip()
-                if not api_key:raise
-                response=fetch('https://api.stlouisfed.org/fred/series/observations',{
-                    'series_id':key,'api_key':api_key,'file_type':'json',
-                    'observation_start':'2011-01-01'})
-                payload=response.json()
-                points=clean_points((o.get('date'),o.get('value')) for o in payload.get('observations',[]))
+            api_key=os.environ.get('FRED_API_KEY','').strip()
+            if not api_key:
+                if key not in bls:
+                    raise ValueError('Free FRED_API_KEY not configured in GitHub Actions secrets')
+                points=bls[key]
+                provider='BLS_DIRECT'
+            else:
+                try:
+                    response=fetch(FRED_URL,{
+                        'series_id':key,'api_key':api_key,'file_type':'json',
+                        'observation_start':'2011-01-01','observation_end':TODAY.isoformat()})
+                    points=clean_points(parse_fred_api(response.json(),key))
+                except (requests.RequestException,ValueError,KeyError):
+                    if key not in bls:raise
+                    points=bls[key]
+                    provider='BLS_DIRECT'
+                    log.warning('%s: FRED unavailable; using independently sourced BLS direct series %s',
+                                key,BLS_SERIES[key])
         elif source.startswith('STOOQ:'):
-            params = {'s': key.lower(), 'i': 'd', 'd1': '20170101', 'd2': TODAY.strftime('%Y%m%d')}
-            response = fetch('https://stooq.com/q/d/l/', params)
-            points = parse_stooq_csv(response.text)
-        else: raise ValueError('Unrecognised source')
-        if not points: raise ValueError('No valid observations')
-        transformed = transform_points(points, meta['transform'], meta.get('scale', 1))
-        if not transformed: raise ValueError('No valid transformed observations')
-        # Save the latest response, which may include revisions; point-in-time snapshots are separate.
-        return transformed, None, points
-    except Exception as e:
-        msg = f'{key}: {type(e).__name__}: {str(e)[:140]}'
-        log.warning(msg)
-        return existing, msg, None
-
+            # Older configurations may still contain ETF proxies. Not used for
+            # the macro-only profile; TradingView is the live-price workstation.
+            provider='STOOQ_EOD'
+            params={'s':key.lower(),'i':'d','d1':'20170101',
+                    'd2':TODAY.strftime('%Y%m%d')}
+            response=fetch('https://stooq.com/q/d/l/',params)
+            points=parse_stooq_csv(response.text)
+        else:raise ValueError('Unrecognised source')
+        if not points:raise ValueError('No valid source observations')
+        transformed=transform_points(points,meta['transform'],meta.get('scale',1))
+        if not transformed:raise ValueError('No valid transformed observations')
+        return transformed,None,points,provider
+    except Exception as exc:
+        message=f'{key}: {type(exc).__name__}: {str(exc)[:145]}'
+        log.warning(message)
+        return existing,message,None,provider
 
 def classify_news(title):
     t = title.lower()
@@ -334,10 +350,22 @@ def main():
     previous=safe_read(OUT/'history.json', {'series':{},'news':[],'cot':{},'snapshots':[],'fed_speak':{}})
     existing=previous.get('series',{})
     series={};quality={};warnings=[];success=0
+    bls={}
+    try:
+        bls=fetch_bls_batch(SESSION,TODAY)
+        log.info('Official BLS fallback: %d valid monthly series',len(bls))
+    except Exception as exc:
+        warnings.append(f"BLS primary API fallback: {type(exc).__name__}: {str(exc)[:110]}")
     for i,m in enumerate(CONF['series'],1):
-        result,error,raw=update_series(m,existing.get(m['id'],[]))
+        result,error,raw,provider=update_series(m,existing.get(m['id'],[]),bls)
         q=validate(m,result,source_error=error,raw=raw,today=TODAY)
-        if m['id']=='PAYEMS' and not error and q['state']!='invalid' and raw:
+        if provider=='BLS_DIRECT':
+            q['source']='BLS:'+BLS_SERIES[m['id']]
+            q['source_url']='https://download.bls.gov/pub/time.series/'
+            q['cross_check']='single_source_bls'
+            q['cross_check_note']='Direct official BLS data; not independently confirmed by FRED.'
+            q['note']='BLS official fallback for '+m['id']+'; reference-period date, not publication date. '+q['note']
+        if provider=='FRED' and m['id']=='PAYEMS' and not error and q['state']!='invalid' and raw:
             check,note=verify_payroll_bls(fetch,raw)
             q['cross_check']=check
             q['cross_check_note']=note
@@ -373,6 +401,9 @@ def main():
            'diagnostics':{'series_success':success,'series_total':len(CONF['series']),'news_feeds_success':news_count,
                           'news_feeds_total':len(CONF['feeds']),'fed_speeches':len(fed_speak['speeches']),
                           'telegram_ready':bool(os.environ.get('TELEGRAM_BOT_TOKEN','').strip() and os.environ.get('TELEGRAM_CHAT_ID','').strip()),
+                          'fred_api_key_configured':bool(os.environ.get('FRED_API_KEY','').strip()),
+                          'source_profile':'official_macro_only',
+                          'bls_direct_series':sum(q['source'].startswith('BLS:') for q in quality.values()),
                           'stored_macro_events':len(events),
                           'quality_counts':{k:sum(q['state']==k for q in quality.values()) for k in ('ok','stale','derived_gap','source_error','invalid')},'warnings':warnings}}
     save_json(OUT/'history.json',state['data'])
