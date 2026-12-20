@@ -26,6 +26,10 @@ ATLAS can automatically notify you about (a) a newly received economic observati
 
 Settings and limitations: The dashboard is public, while Telegram bot credentials remain GitHub Actions secrets. The repository stores sent-event **IDs**, never tokens. Public published snapshots do not contain private chat identifiers. Telegram alerts reflect the **last successful scheduled check**, not breaking realtime market prices. You can revoke a bot token with @BotFather or delete the GitHub secrets to stop alerts.
 
+## Free official-data upgrade — 20 December 2026
+
+The old FRED graph download endpoint began returning 403 on scheduled refresh. ATLAS now uses the free official FRED API when its `FRED_API_KEY` GitHub Actions secret is configured, and directly queries BLS for a limited fallback. The eight broken ETF feeds were removed. Follow [FREE_DATA_SETUP.md](FREE_DATA_SETUP.md) before trusting new macro data. Yahoo Finance is a manual link, not an API feed.
+
 ## Data accuracy and automatic quality checks (December 2026)
 
 Every scheduled refresh now runs a test suite before collection and applies a quality gate to **each of the 52 configured series**:

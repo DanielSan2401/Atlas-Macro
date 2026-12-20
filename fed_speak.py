@@ -38,12 +38,15 @@ NY_SPEECH_URL = re.compile(r'/newsevents/speeches/(20\d\d)/wil(\d{6})(?:[a-z])?$
 SPEECH_URL = re.compile(r'/newsevents/speech/([a-z]+)(20\d{6})[a-z]\.htm$',re.I)
 
 def meeting(today):
-    for start, end, kind in MEETINGS:
-        if end >= today.isoformat() and kind == 'rate':
-            return {'start':start,'end':end,'kind':'rate-setting','source':CALENDAR,
-                    'note':'Meeting schedule is tentative; verify against Fed calendar.'}
-    return {'start':None,'end':None,'kind':'unverified','source':CALENDAR,
-            'note':'No later verified scheduled rate-setting date in the local configuration.'}
+    previous=[(start,end) for start,end,kind in MEETINGS if kind=='rate' and end<today.isoformat()]
+    prior_end=previous[-1][1] if previous else None
+    for start,end,kind in MEETINGS:
+        if end>=today.isoformat() and kind=='rate':
+            return {'start':start,'end':end,'previous_end':prior_end,
+                    'kind':'rate-setting','source':CALENDAR,
+                    'note':'Meeting dates tentative; prior-meeting stances are historical.'}
+    return {'start':None,'end':None,'previous_end':prior_end,'kind':'unverified',
+            'source':CALENDAR,'note':'Check official FOMC calendar for future meetings.'}
 
 def extract_board_links(html, today, days=130):
     """Parse speech links, without relying on a fragile page-layout selector."""
