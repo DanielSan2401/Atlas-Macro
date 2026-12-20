@@ -32,7 +32,7 @@ The old FRED graph download endpoint began returning 403 on scheduled refresh. A
 
 ## Data accuracy and automatic quality checks (December 2026)
 
-Every scheduled refresh now runs a test suite before collection and applies a quality gate to **each of the 52 configured series**:
+Every scheduled refresh now runs a test suite before collection and applies a quality gate to **each of the 44 configured series**:
 
 - Pin the exact provider and series ID; reject a mismatch or unsupported transform.
 - Check numeric values, strict observation chronology, future dates, display units and broad plausibility bounds.
@@ -41,7 +41,7 @@ Every scheduled refresh now runs a test suite before collection and applies a qu
 - Distinguish current, stale, missing derived-period, invalid and failed source states. Quarantined readings cannot appear as a valid value or generate market alerts.
 - Record a per-indicator audit trail in `data/history.json` and diagnostics in `data/status.json`. The Sources screen lists every source, its observation date and audit status.
 
-**Known availability gaps:** Eight Stooq ETF daily historical-price endpoints currently fail to return valid CSV; these values are unavailable, not silently replaced. The BLS news RSS feed currently returns 403, though the independent payroll BLS API has worked. CPI October 2026 YoY cannot be constructed from these data where October 2025 comparison levels were not published; ATLAS explicitly flags the derived gap instead of relabelling September as October.
+**Known availability gaps:** The eight broken Stooq ETF proxy feeds are no longer tracked by the macro-only configuration. FRED's free API requires a user-owned key; without it, only four direct BLS fallback series may be available. BLS news RSS can return 403 even if the direct data API works. If a prior-year inflation comparison month is missing, ATLAS flags the derived gap rather than relabelling an earlier release.
 
 **Market distinction:** `SP500` is the delayed **S&P 500 cash index**, not the live CME **ES** contract; `NASDAQCOM` is Nasdaq Composite, not **NQ**. They can differ by both instrument and observation time. No current ES futures price is claimed. To compare contract-specific futures prices reliably, use a licensed CME market-data source or broker feed with the symbol, front-month/continuous-roll convention, quote timestamp and delay displayed.
 
@@ -60,13 +60,13 @@ The dashboard's **Live Wire** tab renders FinancialJuice's publicly available `@
 - **Intraday FinancialJuice X timeline** in a new **Live Wire** screen: external provider-rendered feed with a manual reload control and direct links to FinancialJuice’s news desk, widget generator and official developer API. The X embed may be blocked by privacy settings or require X access; it is not guaranteed low latency.
 - **Fed Speak tracker** with dated, source-linked Board and NY Fed speeches, cautiously classified policy signals and links to the official FOMC calendar and CME FedWatch. These are not votes or probabilities.
 - **Rolling 12-month economic release trend lab** with period-by-period readings and changes for monthly, weekly and quarterly measures. Observation dates and publication dates differ.
-- **52 tracked macro and market indicators** across rates, inflation, growth, credit/volatility, liquidity, FX, commodities and US indices/ETF proxies.
+- **44 official macro and cash-benchmark indicators** across rates, inflation, growth, credit/volatility, liquidity, FX, commodities and US indices/ETF proxies.
 - **Interactive time-series charts**, 1-month to all-time ranges, hover values, 1-week/1-month/3-month/1-year deltas, local CSV export, and plain-English explanations on hover or selection.
 - **Market impact radar** for ES, NQ, RTY, YM, GC, SI, CL, DXY and the US 10-year yield. Directional chips are *conditional macro heuristics*, **not trade signals**.
 - **Important-move alerts** based on changes versus the **previous published observation**, subject to frequency-aware staleness limits. These are **not news-release surprises** versus analyst consensus.
 - **Official CFTC weekly futures positioning**, measured as non-commercial net contracts as a percentage of open interest where a matching legacy contract is found.
 - **RSS news archive** from the Fed, BLS, ECB, Bank of England and Eurostat, plus Bloomberg Economics headlines. Headlines only; some feeds may be intermittent.
-- **History preservation**: FRED/Stooq source histories + an append-only set of snapshots showing what the dashboard displayed at each scheduled collection, to retain vintages from activation onward.
+- **History preservation**: official FRED/BLS source histories + an append-only set of snapshots showing what the dashboard displayed at each scheduled collection, to retain vintages from activation onward.
 - **Auto-refresh macro datasets 4 times a day** via GitHub Actions at `06:17`, `13:47`, `16:17`, and `20:17` **UTC** (times can be delayed by GitHub and don't adjust for BST). Official underlying data only refresh when their publishers release it.
 - **Optional Telegram alerts** on newly detected HIGH-magnitude macro moves.
 
@@ -109,7 +109,7 @@ Open `http://localhost:8000` in your browser. You may also double-click `index.h
 
 ### Optional: free FRED API key for a more resilient connection
 
-The dashboard normally uses the public FRED graph CSV endpoint and needs no key. If FRED rate-limits automated graph downloads, create a **free personal FRED API key** at <https://fred.stlouisfed.org/docs/api/api_key.html> and store it in GitHub as an Actions repository secret named `FRED_API_KEY`. The collector will fall back to the official JSON API when the CSV response fails. Individual indicator URLs remain available on the Sources and detail views.
+The dashboard normally uses the public FRED graph CSV endpoint and needs no key. If FRED rate-limits automated graph downloads, create a **free personal FRED API key** at <https://fred.stlouisfed.org/docs/api/api_key.html> and store it in GitHub as an Actions repository secret named `FRED_API_KEY`. ATLAS now uses the official FRED JSON API as its primary source; the old CSV endpoint is no longer used. A free FRED API key must be supplied as a GitHub Actions secret. Individual indicator URLs remain available on the Sources and detail views.
 
 ### Optional: HIGH-magnitude macro push alerts through Telegram
 
@@ -137,7 +137,7 @@ The asset-impact heuristics (e.g. yields up → NQ often faces a valuation headw
 | US credit spreads, VIX and financial conditions | ICE BofA/Cboe/Fed series distributed via FRED | Changes in spread/index | Daily–weekly |
 | WTI, Brent, natural gas, copper | EIA/IMF data distributed via FRED | Daily/monthly changes | Daily–monthly |
 | S&P 500, Nasdaq Composite, Dow | FRED cash market index series | End-of-day prices | Trading days |
-| QQQ, IWM, GLD, SLV, UUP, USO, TLT, HYG | Stooq daily ETF history | Daily prices (proxies; not exchange futures) | Trading days |
+| Live futures prices and ETF market data | TradingView (separate trading account) | Not collected by ATLAS | See your broker/chart |
 | Futures positioning | CFTC official PRE Socrata API, `6dca-aqww` | Net non-commercial contracts / open interest | Weekly |
 | Monetary policy and official statistics headlines | Official RSS + Bloomberg Economics RSS | Indexed headlines from the time collection begins | As published |
 
@@ -147,7 +147,7 @@ The asset-impact heuristics (e.g. yields up → NQ often faces a valuation headw
 
 All definitions are in `config.json` (name, FRED or STOOQ series ID, display format, transform, frequency, impact class and alert threshold). To add a compatible source, copy an entry and change its fields. Existing classes can be reused in the chart and impact radar. `create_config.py` is the optional template generator, and **re-running it overwrites manual changes to `config.json`**. For a different API, add a corresponding branch in `update_series()` inside `refresh.py`.
 
-The displayed latest observation always carries its **observation date**. The collector keeps last-good series if individual sources fail and lists failures on **Sources**. Scheduled snapshots begin only after the first live run; historical information collected from sources does *not* recreate prior dashboard vintages. Public feeds can change or rate-limit unexpectedly, particularly Stooq and some RSS outlets; this is not a guaranteed SLA product.
+The displayed latest observation always carries its **observation date**. The collector keeps last-good series if individual sources fail and lists failures on **Sources**. Scheduled snapshots begin only after the first live run; historical information collected from sources does *not* recreate prior dashboard vintages. Public feeds can change or rate-limit unexpectedly, particularly official APIs and some RSS outlets; this is not a guaranteed SLA product.
 
 ## Security, privacy and financial risk
 
